@@ -2,7 +2,9 @@
 
 Prepare Windows virtual machines for seamless VMware → Proxmox migration by preloading VirtIO drivers.
 
-VirtIOPrep automatically detects the operating system, installs the required VirtIO drivers into the Windows Driver Store, validates the installation, and prepares the VM for migration.
+VirtIOPrep automatically detects the operating system, installs the required VirtIO drivers into the Windows Driver Store, registers the VirtIO storage drivers as boot drivers, validates the installation, and prepares the VM for migration.
+
+Adding a driver to the Driver Store is not enough for the boot disk: Windows only loads a storage driver at boot if it is registered as a boot-start service, which normally happens the first time the matching controller is present. Without it, the VM stops with `0x7B INACCESSIBLE_BOOT_DEVICE` on its first boot in Proxmox. Since v1.2, VirtIOPrep creates a temporary device for the VirtIO SCSI and VirtIO Block controllers, installs the driver on it and removes the device again (the scripted equivalent of Device Manager > Add legacy hardware, then uninstall the device keeping the driver). This runs live, with no reboot.
 
 ---
 
@@ -35,7 +37,8 @@ VirtIOPrep automatically detects the operating system, installs the required Vir
 - No manual driver installation
 - No DISM commands
 - No Device Manager interaction
-- Automatic validation
+- Registers vioscsi / viostor as boot-start drivers (no 0x7B on first boot)
+- Automatic validation (Driver Store + boot services)
 - One-command installation
 - Optimized for VMware → Proxmox migrations
 
@@ -99,6 +102,8 @@ VirtIOPrep
 - Internet access is required during installation.
 - VirtIOPrep installs the drivers into the Windows Driver Store so they are available after migration.
 - No reboot is required before shutting down and migrating the VM.
+- Every run is logged to `C:\VirtIOPrep.log`, including the full `pnputil` output of any failure.
+- `VirtIOPrep.ps1 -SkipBootCritical` only stages the drivers (v1.1 behaviour).
 
 ---
 
