@@ -1,0 +1,5 @@
+# Driver packages are signed: the catalog (.cat) holds the hash of each file
+# exactly as shipped. Never convert line endings, or pnputil rejects them
+# ("The hash for the file is not present in the specified catalog file").
+drivers/** -text
+*.zip binary
