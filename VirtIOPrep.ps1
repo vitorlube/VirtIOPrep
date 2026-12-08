@@ -1,6 +1,6 @@
 #Requires -RunAsAdministrator
 <#
-    VirtIOPrep v1.2
+    VirtIOPrep v1.2.1
 
     Prepares a running Windows VM (on VMware) to boot on Proxmox with VirtIO
     SCSI / VirtIO Block, without rebooting and without touching the workload.
@@ -23,7 +23,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$Version = "1.2"
+$Version = "1.2.1"
 $LogFile = Join-Path $env:SystemDrive "VirtIOPrep.log"
 
 function Log {
@@ -32,12 +32,19 @@ function Log {
     Add-Content -Path $LogFile -Value ("{0}  {1}" -f (Get-Date -Format "yyyy-MM-dd HH:mm:ss"), $Text)
 }
 
-# pnputil lives only in the 64-bit System32. From a 32-bit PowerShell,
-# System32 is redirected to SysWOW64, so go through Sysnative.
-$Sys32 = Join-Path $env:SystemRoot "System32"
+# A 32-bit PowerShell on 64-bit Windows sees SysWOW64 instead of System32 and
+# cannot install device drivers (SetupAPI refuses WOW64 callers). Relaunch the
+# script in the native 64-bit PowerShell and pass its exit code through.
 if ([Environment]::Is64BitOperatingSystem -and -not [Environment]::Is64BitProcess) {
-    $Sys32 = Join-Path $env:SystemRoot "Sysnative"
+    $ps64 = Join-Path $env:SystemRoot "Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+    Write-Host "32-bit PowerShell detected, relaunching in 64-bit..." -ForegroundColor Yellow
+    $relaunch = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $PSCommandPath)
+    if ($SkipBootCritical) { $relaunch += "-SkipBootCritical" }
+    & $ps64 @relaunch
+    exit $LASTEXITCODE
 }
+
+$Sys32   = Join-Path $env:SystemRoot "System32"
 $PnpUtil = Join-Path $Sys32 "pnputil.exe"
 
 function Invoke-PnpUtil {
@@ -265,7 +272,7 @@ if (-not $SkipBootCritical) {
     foreach ($b in $BootDrivers) {
         $Checks++
         $svc = Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Services\$($b.Name)" -ErrorAction SilentlyContinue
-        $sys = Join-Path $env:SystemRoot "System32\drivers\$($b.Name).sys"
+        $sys = Join-Path $Sys32 "drivers\$($b.Name).sys"
         if ($svc -and $svc.Start -eq 0 -and (Test-Path $sys)) {
             Log ("[ OK ] {0,-15} boot-start service (Start=0), {1}" -f $b.Name, $sys) Green
             $Validated++
